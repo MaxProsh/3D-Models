@@ -19,6 +19,8 @@ nav button:nth-last-child(-n+2){font-size:20px;width:42px;padding:0}
 footer{bottom:5%;left:4%;font-size:12px;max-width:23%;line-height:1.45}
 .guide{position:absolute;right:4%;bottom:5.6%;font-size:12px;opacity:.72;pointer-events:none}
 @media(max-width:980px),(max-aspect-ratio:6/5){.guide{display:none}}
+main.macro header,main.macro footer,main.macro .guide{opacity:0}
+main.macro nav button,main.macro aside button{box-shadow:0 1px 5px #3e210e29}
 #msg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center}
 @media(max-width:980px),(max-aspect-ratio:6/5){
 header{top:4%;left:5%}aside{top:4%;right:5%}h1{font-size:42px;margin:6px 0}small{font-size:10px}
@@ -47,24 +49,26 @@ function alize(pleats=96, detail=12, steps=136, mantle=false) {
    let x=(t-a)/(c-a),m=(d-f)/(c-e),p=(h-b)/(g-a);
    return b+(d-b)*x*x*(3-2*x)+(c-a)*x*(1-x)*(m*(1-x)-p*x)
  }
- const pts=[], attrs=[], idx=[], rows=[];
+ const pts=[], attrs=[], idx=[], rows=[], smoothPts=mantle?[]:null;
  function ring(t,r,flute=0,zone=0){
   let start=pts.length/3; rows.push(start)
   for(let i=0;i<n;i++){
    let u=i*TAU/n, wave=sin((t-.496)*TAU*1.03);
    let swing=((.085*wave-.116*(1-smooth(.10,.31,t))+.071*smooth(.72,1,t)))*(1.+.26*cos(u-.25)+.09*sin(2*u));
-   let phi=4*u+1.37*wave+.24+.24*sin(5*t);
+   let phi=4*u+(mantle?1.63:1.37)*wave+.24+.24*sin(5*t);
    let fan=(.147*sin(phi)-.023*sin(2*phi))*(.70+.30*wave*wave);
-   let a=u+swing+fan+.014*cos(2*u-7*t);
+   let a=u+swing*(mantle?.87:1)+fan+.014*cos(2*u-7*t);
    let k=smooth(.008,.22,t)*(1-smooth(.86,1,t));
    let lobe=k*(.035*cos(3*u-4.9*t+2.7)+.016*sin(2*u+4*t-.9)+.013*cos(4*u+2.9*t));
    let phase=TAU*(i%detail)/detail, ridge=cos(phase);
    let relief=(ridge-.155*cos(2*phase)+.03*cos(3*phase));
    let reach=.90+.048*cos(4*u+1.52)+.012*sin(6*u);
    let amp=flute*.0067*smooth(.003,.053,t)*(1-smooth(reach-.092,reach+.054,t))*(.78+.22*cos(phi))*(1.18-.25*sin(t*PI));
-   let w=r+lobe*(zone===1?.25:1)+amp*relief;
+   let baseR=r+lobe*(zone===1?.25:1);
+   if(mantle)smoothPts.push(baseR*sin(a)+k*.031*sin(5*t-1.6),t*2,baseR*cos(a));
+   let w=baseR+amp*relief*(mantle?.36:1);
    pts.push(w*sin(a)+k*.031*sin(5*t-1.6),t*2,w*cos(a));
-   attrs.push(amp*130,relief,zone);
+   attrs.push(amp*130,mantle?i/detail:relief,zone);
   }
   if(start>0)for(let i=0;i<n;i++){let p=start+i,q=start+(i+1)%n;idx.push(p-n,q-n,p,p,q-n,q)}
  }
@@ -72,7 +76,8 @@ function alize(pleats=96, detail=12, steps=136, mantle=false) {
  for(let j=1;j<=steps;j++){let t=.994*(.5-.5*cos(PI*j/steps));ring(t,radius(t),1)}
  ring(.997,.6695);ring(.999,.668,0,2);ring(1,.665,0,2);
  ring(1,.621,0,2);ring(.999,.619,0,2);ring(.997,.618,0,1);
- for(let j=48;j>=0;j--){let t=.144+.848*j/48;ring(t,radius(t)-.052-.048*(1-t),0,1)}
+ const inside=mantle?20:48;
+ for(let j=inside;j>=0;j--){let t=.144+.848*j/inside;ring(t,radius(t)-.052-.048*(1-t),0,1)}
  ring(.118,.40,0,1);ring(.096,.353,0,1);ring(.082,.295,0,1);ring(.076,.235,0,1);ring(.074,.158,0,1);
  let end=rows.at(-1),center=pts.length/3;
  pts.push(0,0,0,0,.148,0);attrs.push(0,0,2,0,0,1)
@@ -84,29 +89,39 @@ function alize(pleats=96, detail=12, steps=136, mantle=false) {
  const max=.5*Math.max(xmax-xmin,zmax-zmin);
  for(let i=0;i<pts.length;i++)pts[i]*=i%3===1?.165:.132/max;
  let normals=new Float32Array(pts.length);
+ const s=mantle?smoothPts:pts, slope=mantle?new Float32Array(pts.length):null;
+ if(mantle)for(let i=0;i<s.length;i++)s[i]*=i%3===1?.165:.132/max;
  for(let j=0;j<rows.length;j++)for(let i=0;i<n;i++){
   let id=(i+rows[j])*3, l=(rows[j]+(i+n-1)%n)*3,r=(rows[j]+(i+1)%n)*3,
       b=(rows[Math.max(j-1,0)]+i)*3,f=(rows[Math.min(j+1,rows.length-1)]+i)*3;
-  let x=pts[r]-pts[l],y=pts[r+1]-pts[l+1],z=pts[r+2]-pts[l+2],X=pts[f]-pts[b],Y=pts[f+1]-pts[b+1],Z=pts[f+2]-pts[b+2];
+  let x=s[r]-s[l],y=s[r+1]-s[l+1],z=s[r+2]-s[l+2],X=s[f]-s[b],Y=s[f+1]-s[b+1],Z=s[f+2]-s[b+2];
   let A=y*Z-z*Y,B=z*X-x*Z,C=x*Y-y*X,L=sqrt(A*A+B*B+C*C);
   normals.set([A/L,B/L,C/L],id)
+  if(mantle){
+   const fac=attrs[id]*(.132/max)/130*2*TAU/(detail*L*L)
+   slope.set([(Y*C-Z*B)*fac,(Z*A-X*C)*fac,(X*B-Y*A)*fac],id)
+  }
  }
  normals.set([0,-1,0,0,1,0],center*3)
- const result=[new Float32Array(pts),normals,new Float32Array(attrs),new Uint32Array(idx)];
+ if(!mantle)return [new Float32Array(pts),normals,new Float32Array(attrs),new Uint32Array(idx)];
  if(mantle){
-  const inner=new Float32Array(normals.length)
-  for(let base of rows)for(let i=0;i<n;i++)for(let d=0;d<3;d++){
-   let x=0
-   for(let j=-detail;j<detail;j++)x+=normals[3*(base+(i+j+n)%n)+d];
-   inner[3*(base+i)+d]=x/(2*detail)
+  // Duplicate the seam so the optical pleat coordinate interpolates continuously.
+  let arrays=[pts,normals,attrs,slope].map(arr=>{let v=new Float32Array(pts.length+rows.length*3);v.set(arr);return v});
+  for(let [row,base] of rows.entries()){
+   let end=pts.length+row*3;
+   for(let v of arrays)v.set(v.subarray(3*base,3*base+3),end);
+   arrays[2][end+1]=pleats;
+   if(row>0){
+    let face=(base-1)*6;
+    idx[face+1]=center+1+row;idx[face+4]=center+1+row;idx[face+5]=center+2+row;
+   }
   }
-  inner.set([0,-1,0,0,1,0],center*3);result.push(inner)
+  return [arrays[0],arrays[1],arrays[2],new Uint16Array(idx),arrays[3]]
  }
- return result
 }
 if(typeof module!='undefined')module.exports=alize;
 
-const canvas=document.querySelector('canvas'), gl=canvas.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:true});
+const canvas=document.querySelector('canvas'), gl=canvas.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:false});
 if(!gl){document.querySelector('#msg').hidden=false;throw Error('WebGL 2 required')}
 const vs=`#version 300 es
 layout(location=0) in vec3 position;
@@ -130,94 +145,119 @@ void main(){
 const fs=`#version 300 es
 precision highp float;
 in vec3 P,N,B,T,loc;
-uniform float angle, pitch, mode;
+uniform float angle,pitch,mode;
 out vec4 outColor;
 float sat(float v){return clamp(v,0.,1.);}
-float bell(float x,float s){return exp(-x*x/(s*s));}
-float area(vec3 d,vec3 u,float w,float h,float blur){
- vec3 v=normalize(u),x=normalize(cross(v,vec3(0,1,0))),y=cross(x,v);
- vec2 p=abs(vec2(dot(x,d),dot(y,d)))/max(.001,dot(v,d));
- vec2 edge=vec2(blur)+min(vec2(.38),fwidth(p)*.52);
- return smoothstep(-edge.x,edge.x,w-p.x)*smoothstep(-edge.y,edge.y,h-p.y);
+float bell(float x,float s){float p=x/s;return exp2(-1.44*p*p);}
+float grain(vec3 p){
+ vec3 q=fract(p*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z)-.5;
 }
-float noise(vec3 p){
- vec3 q=fract(p*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);
+// Vertical softboxes reflected in the glass and in the leaf beneath it.
+float box(vec3 r,vec2 dir,float spread){
+ vec2 axis=r.xz*inversesqrt(dot(r.xz,r.xz)+.003);
+ float d=1.-dot(axis,dir);
+ float soft=spread+min(.19,fwidth(d)*.48);
+ return (1.-smoothstep(.0,soft*1.38,d))*sqrt(spread/soft);
 }
-vec3 studio(vec3 d,float r){
- vec3 warm=vec3(1.,.79,.58),ice=vec3(.87,.94,1.);
- vec3 col=vec3(.029,.021,.022)+warm*.11*pow(1.-abs(d.y),4.);
- col+=ice*area(d,vec3(-.96,.21,.56),.27,1.4,.15+r)*1.6;
- col+=ice*area(d,vec3(-.90,.21,.63),.038,1.28,.032+r)*3.2;
- col+=warm*area(d,vec3(.85,.38,-.72),.52,1.42,.25+r)*2.1;
- col+=warm*area(d,vec3(.78,.32,-.46),.08,1.2,.04+r)*4.6;
- col+=ice*area(d,vec3(.65,.10,.95),.11,.75,.10+r)*.67;
- col+=warm*area(d,vec3(-.44,.95,-.31),1.,.31,.1+r)*2.95;
- col+=ice*area(d,vec3(-.39,.1,-.95),.16,1.7,.1+r)*1.3;
- col+=warm*(1.-mode*.8)*smoothstep(.15,.83,-d.y)*.71;
- return col;
+float streak(float phase,float halfwidth,float px){
+ float d=abs(fract(phase+.5)-.5);
+ float w=sqrt(halfwidth*halfwidth+.64*px*px);
+ return (1.-smoothstep(.0,w,d))*halfwidth/w;
 }
 void main(){
  float t=loc.y*.5;
- vec3 n=normalize(N),b=normalize(B),v=normalize(vec3(0,0,14.0)-P);
- float nz=sat(dot(n,v)),f=pow(1.-nz,3.);
- vec3 refl=reflect(-v,n),wide=reflect(-v,b);
- float j=noise(floor(loc*480.))-.5;
- float fold=T.x;
- vec3 through=refract(-v,n,1./1.56);
- vec3 leafRay=reflect(through,b);
- vec3 returned=refract(leafRay,-n,1.56);
- float tir=1.-step(.25,dot(returned,returned));
- vec3 env=studio(normalize(mix(returned,wide,tir)),.176);
- float face=sat(dot(v,b));
- vec3 gilding=vec3(.99,.404,.139)*(env*.59+vec3(.095,.056,.031))*mix(1.,.51,tir);
- float fglass=.048+.952*pow(1.-nz,5.);
- vec3 gold=vec3(1.,.357,.106),bronze=vec3(.41,.087,.014);
- vec3 g=studio(wide,.44),l=studio(refl,.023);
- float flank=1.-sat(dot(v,b)),a=dot(b,normalize(vec3(.84,.24,.45)));
- float radiance=.085+.83*sat(a)+.085*sat(-a)+.55*flank+.135*g.r;
- radiance*=1.+.27*cos(9.*t+2.*b.x)+.4*sin(5.*b.x-4.*t);
- float amber=.25+.75*smoothstep(.02,.26,t);
- vec3 base=mix(bronze,gold,sat(.34+radiance*.67+fold*.21));
- vec3 c=base*radiance*(.72+.28*amber);
- c*=1.+fold*(.36*T.y-.14);
- c*=1.-.77*bell(b.x+.26-.27*cos(t*7.),.43)*bell(t-.683,.35);
- c+=vec3(1.,.52,.23)*(.25+.75*fold)*(.3+flank*.6)*bell(t-.25,.25);
- c+=gold*g*.037;
- c+=l*mix(vec3(.84,.46,.24),vec3(.97,.89,.76),f)*(.14+.14*fold+.39*f);
- c+=l*l*.046;
- float line=bell(T.y-.47,.29)*fold;
- float sun=bell(b.x-.16,.24)*bell(t-.60,.33)+.88*bell(b.x+.72,.24)*bell(t-.65,.25);
- c+=vec3(1.,.51,.19)*(.10+1.2*sun)*fold*(.5+.5*sat(T.y+.34));
- c+=vec3(1.,.79,.65)*line*(.23+1.1*sun);
- c*=1.-.62*bell(b.x+.34-.08*cos(t*7.),.35)*bell(t-.49,.14);
- c+=vec3(1.,.48,.14)*bell(t-.15,.095)*(.71+.53*T.y)*(.24+.87*sat(b.x+.2));
- c+=vec3(1.,.77,.58)*bell(t-.046,.024)*(.5+.41*T.y)*(.34+1.12*abs(b.x));
- c*=1.-.62*bell(t-.084,.042)*(.7+.24*cos(b.x*5.));
- c+=vec3(.75,.35,.16)*bell(t-.02,.012)*(.72+.68*T.y);
- c*=1.-.78*bell(b.x-.17,.29)*bell(t-.946,.088);
- c*=1.-.37*bell(b.x+.53,.14)*bell(t-.84,.18);
- c+=vec3(.55,.20,.045)*bell(b.x-.04,.24)*bell(t-.32,.18)*(.72+.42*T.y);
- c*=1.-.41*bell(b.x+.16,.5)*bell(t-.09,.05);
- c+=vec3(1.,.51,.19)*bell(t-.04,.02)*pow(sat(T.y+.41),6.);
- c+=vec3(.085,.044,.02)*f;
- if(T.z>.5 && T.z<1.5){
-  float occl=smoothstep(.14,1.02,t);
-  c=(vec3(.43,.061,.003)+vec3(.87,.215,.012)*pow(sat(.48-.53*n.x),2.))*occl*occl;
-  c+=vec3(1.,.43,.17)*studio(refl,.48)*.24*occl;
-  c+=.052*gold*pow(sat(n.y),3.);
+ vec3 m=normalize(N),v=normalize(vec3(0,0,14)-P);
+ float phase=T.y;
+ float px=min(.82,fwidth(phase));
+ float mask=1.-smoothstep(.14,.6,px);
+ float a=6.2831853*phase,cs=cos(a),sn=sin(a);
+ float relief=cs-.155*(2.*cs*cs-1.);
+ float fold=sat(T.x*1.41);
+ vec3 n=normalize(m+B*(sn*(1.-.62*cs+.09*(4.*cs*cs-1.)))*mask);
+ float nz=sat(dot(n,v)),edge=pow(1.-nz,3.);
+ vec3 r=reflect(-v,n);
+ float speck=grain(floor(loc*533.));
+ float fine=grain(floor(loc*164.));
+ float flank=sat(1.-dot(m,v));
+ float x=m.x*.84+P.x*.23;
+ float veil=bell(x+.42,.36)*bell(t-.52,.158);
+ float lens=bell(x-.145,.29)*bell(t-.942,.113);
+ float y=t;
+ float side=smoothstep(-.26,.71,x);
+ vec3 color;
+ if(T.z>1.5){
+  color=mix(vec3(.58,.253,.107),vec3(.98,.944,.907),.6+.38*sin(7.*P.x+3.*P.z));
+  color+=.42*bell(P.x+.17,.24)+.19*edge;
+  if(t<.01){
+    float rad=length(loc.xz);
+    float bands=bell(rad-.249,.007)+.58*bell(rad-.18,.016);
+    float ribs=cos(96.*atan(loc.x,loc.z+.00001));
+    color=vec3(.385,.194,.071)*(.65+.25*P.x+1.12*rad)+vec3(.358,.267,.165)*bands;
+    color+=vec3(.41,.211,.084)*(.86+.54*ribs)*smoothstep(.194,.278,rad);
+    color+=vec3(.59,.51,.47)*bell(P.x+.13,.038);
+  }
+ }else if(T.z>.5){
+  float occl=.18+.82*smoothstep(.025,1.04,t);
+  float glow=bell(m.x-.11,.28)+.54*bell(m.x+.68,.14)+.13*cos(m.x*14.+fine*.24);
+  color=(vec3(.464,.068,.001)+vec3(.901,.106,.005)*glow)*occl*occl;
+  color+=vec3(.34,.095,.013)*box(r,vec2(.799,.602),.09)*occl;
+  float floorLight=bell(t-.085,.066)*bell(length(loc.xz),.355);
+  color+=vec3(.186,.054,.009)*(1.-occl)*(.52+.48*m.x)+vec3(.186,.062,.015)*floorLight;
+  color+=vec3(.126,.04,.013)*bell(t-.215,.067)*sat(m.z);
+  color*=1.+.21*speck+.081*fine;
+ }else{
+  vec3 ray=refract(-v,n,.641026);
+  vec3 back=reflect(ray,m);
+  vec3 through=refract(back,-n,1.56);
+  float trans=smoothstep(.01,.18,dot(through,through));
+  vec3 g=mix(back,through,trans);
+  float lower=bell(y-.19,.158);
+  float copper=bell(x+.345-.15*cos(6.*y),.42)*bell(y-.455,.163);
+  float brow=bell(x-.147,.31)*bell(y-.953,.141);
+  float left=bell(x+.62,.36)*bell(y-.85,.146);
+  float amber=bell(x-.17,.235)*bell(y-.598,.245)+.82*bell(x+.746,.194)*bell(y-.675,.196);
+  float leaf=.054+.838*side+.19*flank+.27*lower+.17*bell(y-.632,.137)+.078*bell(x+.56,.23);
+  leaf+=.235*box(g,vec2(-.959,.283),.095)+.24*box(g,vec2(.856,.517),.118);
+  leaf*=1.-.96*copper;
+  leaf*=1.-.977*brow;
+  leaf*=1.-.535*left;
+  leaf+=.264*bell(y-.96,.043)*bell(x+.41,.338);
+  leaf+=fold*amber*(.32+.30*relief);
+  float inner=box(g,vec2(.284,.959),.046)+.63*box(g,vec2(-.707,.707),.031);
+  leaf+=inner*(.038+.235*fold)*(.45+.55*trans);
+  float ridge=fold*mask;
+  leaf*=1.+ridge*(.317*relief+.128*sn-.058);
+  vec3 leafColor=mix(vec3(.86,.287,.086),vec3(1.,.395,.137),sat(side+.34*lower));
+  color=leafColor*leaf+vec3(.016,.0075,.004);
+  color+=vec3(.79,.284,.064)*lower*(.32+.38*ridge*cs);
+  color+=vec3(.76,.216,.018)*bell(y-.31,.19)*bell(x-.017,.216)*(.48+.42*ridge*cs);
+  float light=box(r,vec2(-.867,.498),.067)+.69*box(r,vec2(.789,-.614),.084);
+  float thin=streak(phase-.278+.078*x+.043*m.y,.113,px);
+  float glint=streak(phase+.347+.045*x,.087,px);
+  color*=1.-.59*veil;
+  color*=1.-.54*lens;
+  float lift=.065+.86*amber+.28*copper+.13*left+veil*.16;
+  float filament=streak(phase-.212+.087*x+.063*m.y,.039,px);
+  float caustic=bell(x+.038,.18)*bell(y-.34,.17);
+  color+=vec3(1.,.51,.166)*caustic*(.19+.88*ridge*sat(.28-.8*sn));
+  color+=vec3(1.,.965,.893)*filament*lift*fold*(.97+.54*amber);
+  color+=vec3(1.,.875,.73)*thin*fold*lift*(1.73+.73*amber);
+  color+=vec3(1.,.726,.475)*glint*fold*(.12+.36*side);
+  color+=vec3(1.,.91,.824)*light*(.055+.16*edge+.045*ridge);
+  color+=vec3(.55,.252,.132)*bell(y-.58,.345)*smoothstep(.4,.99,x);
+  color+=vec3(.66,.235,.062)*bell(y-.62,.13)*bell(x+.66,.32)*(.64+.4*ridge*cs);
+  color+=vec3(.8,.321,.081)*bell(x-.56,.077)*bell(y-.86,.135);
+  color+=vec3(.84,.683,.499)*edge*(.23+.46*side);
+  color*=1.-.71*bell(y-.08,.035)*(.83+.133*cos(9.*x));
+  color+=vec3(1.,.628,.362)*bell(y-.041,.022)*(.074+1.25*pow(sat(.48+.67*relief),4.));
+  color+=vec3(.83,.339,.067)*bell(y-.018,.015)*(.3+.23*cs);
+  color+=vec3(.85,.296,.032)*bell(y-.984,.014)*bell(x+.37,.45);
+  color+=vec3(.84,.336,.074)*bell(y-.99,.012)*bell(x+.4,.34);
+  color*=1.+(.194-.12*fold)*speck+.048*fine;
  }
- if(T.z>1.5) c=vec3(.52,.23,.09)+vec3(.93,.88,.84)*(.06+l*.54+.74*f);
- if(T.z<.5) {
-    vec3 glass=gilding*(1.-fglass)+l*fglass;
-    glass+=vec3(.72,.305,.114)*(.09+flank*.37+.24*bell(t-.145,.095));
-    c=mix(c,glass,.49);
-    c*=1.-.33*bell(t-.87,.16)*bell(b.x-.12,.38);
-    c+=vec3(.39,.141,.02)*bell(t-.04,.019)*sat(T.y+.34);
- }
- c*=1.+j*(.135-.1*fold);
- c=mix(c,c*vec3(.82,.72,.68),mode);
- c=1.-exp(-c*1.25);
- outColor=vec4(pow(c,vec3(.48)),1.);
+ color*=mix(vec3(1),vec3(.75,.695,.67),mode);
+ color=1.-exp(-1.32*max(vec3(0.),color));
+ outColor=vec4(pow(color,vec3(.468)),1.);
 }
 `;
 const plane=`#version 300 es
@@ -249,19 +289,39 @@ function program(a,b){
  gl.attachShader(p,s)}
  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p
 }
-const bg=program(plane,room),vase=program(vs,fs),model=alize(96,12,136,true),vao=gl.createVertexArray();
+const bg=program(plane,room),vase=program(vs,fs),model=alize(96,2,60,true),vao=gl.createVertexArray();
 gl.bindVertexArray(vao);
 model.forEach((v,i)=>{let b=i===3?gl.ELEMENT_ARRAY_BUFFER:gl.ARRAY_BUFFER;gl.bindBuffer(b,gl.createBuffer());gl.bufferData(b,v,gl.STATIC_DRAW);if(i!==3){let slot=i===4?3:i;gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,3,gl.FLOAT,false,0,0)}})
 let angle=0,pitch=.264,zoom=1,mode=0,spin=false,studio=false,shiftY=0;
-function draw(){
+const coarse=matchMedia("(pointer:coarse)");
+const uniforms=new Map([bg,vase].map(p=>[p,Object.fromEntries(['angle','pitch','mode','aspect','scale','shift'].map(k=>[k,gl.getUniformLocation(p,k)]))]));
+let macro=false,pending=0,previous=0,low=false,slow=0;
+function draw(){if(!pending)pending=requestAnimationFrame(paint)}
+function paint(now){
+ pending=0;
+ const active=spin||points.size>0;
+ let dt=previous?now-previous:0;
+ if(active&&dt>26&&dt<120)slow=Math.min(14,slow+1);
+ else if(dt<20)slow=Math.max(0,slow-.25);
+ if(spin&&previous)angle+=Math.min(.055,dt/1000)*.46;
+ previous=now;
+ if(active&&slow>6)low=true;
+ const phone=coarse.matches||innerWidth<880;
+ const cap=active?(low?1.02:phone?1.46:1.75):2.25;
+ const d=Math.min(devicePixelRatio,cap,Math.sqrt((active?1900000:3400000)/(innerWidth*innerHeight)));
+ const w=Math.round(innerWidth*d),h=Math.round(innerHeight*d);
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ if(!active){previous=0;slow=0;low=false}
+ if(spin)draw();
+ if(macro!==(zoom>1.18))canvas.closest("main").classList.toggle("macro",macro=zoom>1.18);
  let a=canvas.width/canvas.height,small=!studio&&(innerWidth<=980||a<=1.2),land=innerHeight<=520;
  let scale=(studio?.751:land?.75:small?Math.min(.61,a*1.04,Math.max(.43,.88-228/innerHeight)):Math.min(.718,a*.52))*zoom;
  let vals={angle,pitch,mode,aspect:a,scale,shift:shiftY+(studio?-.022:land?.09:small?-.016:.014)};
- function use(p){gl.useProgram(p);for(let k in vals)gl.uniform1f(gl.getUniformLocation(p,k),vals[k])}
- gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);use(bg);gl.drawArrays(gl.TRIANGLES,0,3);
- gl.enable(gl.DEPTH_TEST);gl.bindVertexArray(vao);use(vase);gl.drawElements(gl.TRIANGLES,model[3].length,gl.UNSIGNED_INT,0)
+ function use(p){gl.useProgram(p);for(let k in vals)gl.uniform1f(uniforms.get(p)[k],vals[k])}
+ gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.bindVertexArray(null);use(bg);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.bindVertexArray(vao);use(vase);gl.drawElements(gl.TRIANGLES,model[3].length,gl.UNSIGNED_SHORT,0)
 }
-function resize(){let d=Math.min(2,devicePixelRatio);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d);draw()}
+function resize(){draw()}
 addEventListener('resize',resize);resize();
 function action(id,fn){document.getElementById(id).onclick=e=>{fn(e.currentTarget);draw()}}
 function play(on){spin=on;let b=document.querySelector('#turn');b.textContent=on?'Пауза':'Вращать';b.setAttribute('aria-pressed',String(on))}
@@ -271,11 +331,13 @@ action('theme',b=>{mode=1-mode;document.body.classList.toggle('dark',!!mode);b.t
 action('reset',home);action('turn',()=>play(!spin));action('topView',()=>{home();pitch=1.38});action('detail',()=>{home();zoom=1.98;pitch=.03;angle=-.12;shiftY=-.24});
 action('plus',()=>change(1.17));action('minus',()=>change(1/1.17));
 const points=new Map(),length2=()=>{let [a,b]=points.values();return Math.max(2,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
-canvas.onpointerdown=e=>{play(false);canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,e)};
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>points.delete(e.pointerId);
+canvas.onpointerdown=e=>{play(false);canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,e);draw()};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{points.delete(e.pointerId);draw()};
 canvas.ondblclick=()=>{home();draw()};
 canvas.onpointermove=e=>{let drag=points.get(e.pointerId);if(!drag)return;if(points.size===2){let old=length2();points.set(e.pointerId,e);change(length2()/old);return}if(points.size===1){angle+=(e.clientX-drag.clientX)*.009;pitch=Math.max(-1.5,Math.min(1.56,pitch+(e.clientY-drag.clientY)*.007));points.set(e.pointerId,e);draw()}};
 canvas.onwheel=e=>{e.preventDefault();change(Math.exp(-e.deltaY*.001))};
 canvas.onkeydown=e=>{if(!e.key.startsWith('Arrow'))return;e.preventDefault();play(false);angle+=(e.key=='ArrowLeft'?-.13:e.key=='ArrowRight'?.13:0);pitch=Math.max(-1.5,Math.min(1.56,pitch+(e.key=='ArrowUp'?.09:e.key=='ArrowDown'?-.09:0)));draw()};
-let last=0;function frame(ms){if(spin){angle+=Math.min(.05,(ms-last)/1000)*.46;draw()}last=ms;requestAnimationFrame(frame)}requestAnimationFrame(frame);
+document.addEventListener('visibilitychange',()=>{previous=0;points.clear();draw()});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();play(false);points.clear()});
+canvas.addEventListener('webglcontextrestored',()=>location.reload());
 </script></html>
