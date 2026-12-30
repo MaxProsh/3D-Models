@@ -185,16 +185,31 @@ void main(){
  float y=t;
  float side=smoothstep(-.26,.71,x);
  vec3 color;
+ float transmission=0.;
+ float radial=length(loc.xz);
+ float lip=smoothstep(.992,.9997,t);
+ float glancing=smoothstep(.24,.92,flank);
  if(T.z>1.5){
   color=mix(vec3(.58,.253,.107),vec3(.98,.944,.907),.6+.38*sin(7.*P.x+3.*P.z));
   color+=.42*bell(P.x+.17,.24)+.19*edge;
+  // The uncoated rim catches a white line, with a warmer reflection beneath.
+  float across=smoothstep(.604,.684,radial);
+  transmission=.18+.17*across;
+  color*=.60+.30*across;
+  color+=vec3(.82,.72,.56)*(.06+.80*bell(across-.22,.16))+.28*bell(across-.76,.11);
   if(t<.01){
-    float rad=length(loc.xz);
+    float rad=radial;
     float bands=bell(rad-.249,.007)+.58*bell(rad-.18,.016);
     float ribs=cos(96.*atan(loc.x,loc.z+.00001));
     color=vec3(.385,.194,.071)*(.65+.25*P.x+1.12*rad)+vec3(.358,.267,.165)*bands;
     color+=vec3(.41,.211,.084)*(.86+.54*ribs)*smoothstep(.194,.278,rad);
     color+=vec3(.59,.51,.47)*bell(P.x+.13,.038);
+    float ring=smoothstep(.18,.28,rad);
+    color=mix(color,vec3(.72,.374,.106),.31*(1.-ring));
+    color+=vec3(.85,.578,.256)*bell(rad-.168,.039)*sat(.58-P.x*2.7);
+    color+=vec3(.55,.405,.218)*bell(rad-.245,.013);
+    color*=1.+speck*.18;
+    transmission=.055+.21*ring;
   }
  }else if(T.z>.5){
   float occl=.18+.82*smoothstep(.025,1.04,t);
@@ -205,6 +220,7 @@ void main(){
   color+=vec3(.186,.054,.009)*(1.-occl)*(.52+.48*m.x)+vec3(.186,.062,.015)*floorLight;
   color+=vec3(.126,.04,.013)*bell(t-.215,.067)*sat(m.z);
   color*=1.+.21*speck+.081*fine;
+  transmission=.11*lip;
  }else{
   vec3 ray=refract(-v,n,.641026);
   vec3 back=reflect(ray,m);
@@ -244,7 +260,7 @@ void main(){
   color+=vec3(1.,.875,.73)*thin*fold*lift*(1.73+.73*amber);
   color+=vec3(1.,.726,.475)*glint*fold*(.12+.36*side);
   color+=vec3(1.,.91,.824)*light*(.055+.16*edge+.045*ridge);
-  color+=vec3(.55,.252,.132)*bell(y-.58,.345)*smoothstep(.4,.99,x);
+  color+=vec3(.52,.198,.093)*bell(y-.58,.345)*smoothstep(.4,.99,x);
   color+=vec3(.66,.235,.062)*bell(y-.62,.13)*bell(x+.66,.32)*(.64+.4*ridge*cs);
   color+=vec3(.8,.321,.081)*bell(x-.56,.077)*bell(y-.86,.135);
   color+=vec3(.84,.683,.499)*edge*(.23+.46*side);
@@ -254,10 +270,48 @@ void main(){
   color+=vec3(.85,.296,.032)*bell(y-.984,.014)*bell(x+.37,.45);
   color+=vec3(.84,.336,.074)*bell(y-.99,.012)*bell(x+.4,.34);
   color*=1.+(.194-.12*fold)*speck+.048*fine;
+
+  // Light through the clear thickness at the silhouette, over the reflective gold.
+  float foot=1.-smoothstep(.012,.053,y);
+  float causticLine=streak(phase+.286-.101*ray.x+.057*m.y,.092,px);
+  float ribLight=sat(.43+.44*sn+.23*cs)*ridge;
+  float sideband=bell(flank-.64,.214);
+  float lowView=1.-smoothstep(.078,.262,abs(pitch));
+  float channel=glancing*(.63+.37*trans);
+  transmission=.006+.043*ribLight+.245*channel+.05*sideband*fold;
+  transmission+=.21*foot+.19*lip;
+  transmission*=1.-.49*edge;
+  transmission*=.64+.36*smoothstep(.03,.25,y);
+  transmission+=.15*foot*bell(x+.205,.437);
+  color+=vec3(1.,.771,.48)*(.18*sideband+.14*channel)*(.5+.49*cs*ridge);
+  color+=vec3(1.,.86,.68)*causticLine*fold*(.14+.34*glancing+.28*amber);
+  color+=vec3(.85,.65,.49)*bell(flank-.784,.077)*(.52+.48*trans);
+  float baseFacet=bell(y-.024-.012*cos(4.5*x),.012);
+  float reflection=bell(x+.31,.38)*bell(y-.027,.019);
+  color*=vec3(1.054,.94,.837);
+  color*=1.-.32*bell(y-.91,.085)*bell(x-.14,.285);
+  color+=vec3(.513,.131,.014)*bell(x+.31,.37)*bell(y-.927,.046);
+  color+=vec3(.55,.14,.026)*bell(y-.635,.121)*bell(x+.681,.236);
+  color+=vec3(.49,.131,.032)*bell(x-.449,.055)*bell(y-.86,.101);
+  color+=vec3(.94,.51,.183)*lowView*bell(x+.57,.389)*bell(y-.47,.145);
+  color*=1.-.42*lowView*bell(x-.165,.412)*bell(y-.50,.241);
+  color*=1.-.68*foot;
+  color*=1.-.42*bell(y-.046,.025)*(.71+.28*cs);
+  color+=vec3(.87,.41,.13)*foot*(.18+.23*sat(ray.y)+.42*causticLine);
+  color+=vec3(.86,.814,.725)*reflection*(.29+1.12*causticLine);
+  color+=vec3(.573,.297,.114)*baseFacet*(.22+.19*sn);
+  color+=vec3(.48,.154,.038)*bell(y-.135,.089)*bell(x+.11,.72);
+  color*=1.-.26*bell(y-.072,.029);
+  color+=vec3(.412,.205,.048)*bell(y-.021,.019)*sat(.45-.5*x);
+  color+=vec3(.24,.09,.018)*glancing*bell(y-.53,.35);
+  color*=1.-.27*bell(y-.876,.08)*bell(x+.71,.27);
+  color+=vec3(.67,.365,.095)*bell(y-.013,.012)*(.16+.13*cs);
+  color+=vec3(.93,.758,.574)*lip*bell(x-.28,.55);
+  color+=vec3(.35,.211,.098)*bell(y-.975,.009)*bell(x+.351,.318);
  }
  color*=mix(vec3(1),vec3(.75,.695,.67),mode);
  color=1.-exp(-1.32*max(vec3(0.),color));
- outColor=vec4(pow(color,vec3(.468)),1.);
+ outColor=vec4(pow(color,vec3(.468)),1.-clamp(transmission,0.,.48));
 }
 `;
 const plane=`#version 300 es
@@ -319,7 +373,11 @@ function paint(now){
  let vals={angle,pitch,mode,aspect:a,scale,shift:shiftY+(studio?-.022:land?.09:small?-.016:.014)};
  function use(p){gl.useProgram(p);for(let k in vals)gl.uniform1f(uniforms.get(p)[k],vals[k])}
  gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.bindVertexArray(null);use(bg);gl.drawArrays(gl.TRIANGLES,0,3);
- gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.bindVertexArray(vao);use(vase);gl.drawElements(gl.TRIANGLES,model[3].length,gl.UNSIGNED_SHORT,0)
+ gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+ // Composite the optical edge over the existing studio background in a single pass.
+ gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ZERO);
+ gl.bindVertexArray(vao);use(vase);gl.drawElements(gl.TRIANGLES,model[3].length,gl.UNSIGNED_SHORT,0);
+ gl.disable(gl.BLEND)
 }
 function resize(){draw()}
 addEventListener('resize',resize);resize();
