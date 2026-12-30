@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ваза Alizé · Интерактивный 3D-эскиз</title>
+<meta name="description" content="Ваза Alizé с рельефными складками. Рассмотрите 3D-эскиз со всех сторон. Независимая визуализация по открытым фотографиям.">
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;overscroll-behavior:none;color:#302316;background:#f5f1eb;font:14px Arial,sans-serif;--panel:#fffdf9eb;--line:#46311c40;--active:#433224;--inv:white}
+body.dark{color:#fff3e1;--panel:#292624ed;--line:#ffefd542;--active:#f2dfc0;--inv:#251d14}
+main{user-select:none;-webkit-user-select:none;width:100%;height:100vh;height:100dvh;overflow:hidden;position:relative;isolation:isolate}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px}
+canvas:active{cursor:grabbing}
+header,footer,aside,nav{position:absolute}header,footer{pointer-events:none}header{left:4%;top:6%}
+small{font-size:11px;letter-spacing:.21em;font-weight:600}h1{font:normal clamp(48px,5vw,86px)/1 Georgia,serif;letter-spacing:-.05em;margin:10px 0 15px}
+p{margin:6px 0;opacity:.78;line-height:1.45}aside{right:4%;top:6%;display:flex;gap:6px}
+button{color:inherit;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:50px;height:42px;padding:0 16px;font:inherit;white-space:nowrap}
+button:active{transform:scale(.97)}button:hover{border-color:currentColor}button[aria-pressed=true]{background:var(--active);color:var(--inv)}
+nav{bottom:4%;left:50%;transform:translateX(-50%);display:flex;gap:6px}
+nav button:nth-last-child(-n+2){font-size:20px;width:42px;padding:0}
+footer{bottom:5%;left:4%;font-size:12px;max-width:23%;line-height:1.45}
+.guide{position:absolute;right:4%;bottom:5.6%;font-size:12px;opacity:.72;pointer-events:none}
+@media(max-width:980px),(max-aspect-ratio:6/5){.guide{display:none}}
+#msg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center}
+@media(max-width:980px),(max-aspect-ratio:6/5){
+header{top:4%;left:5%}aside{top:4%;right:5%}h1{font-size:42px;margin:6px 0}small{font-size:10px}
+p{font-size:12px;margin:0}footer{bottom:2.4%;left:4%;width:92%;text-align:center;max-width:none;font-size:11px}nav{bottom:10%}button{font-size:13px;padding:0 12px}
+}
+@media(max-width:490px){aside{flex-direction:column;align-items:end}button{font-size:12px;padding:0 10px;height:38px}nav{gap:4px}nav button:nth-last-child(-n+2){width:38px}}
+@media(max-width:490px) and (max-height:700px){header{top:2.5%}header h1{font-size:34px}header p{font-size:11px}aside{top:2.5%}nav{bottom:11%}footer{bottom:1.5%}}
+@media(max-width:360px){footer{font-size:10px}nav button{padding:0 9px}}
+@media(max-height:520px){header{top:4%}header p,footer{display:none}nav{bottom:3%}button{height:34px}}
+</style>
+<main><canvas tabindex="0" aria-label="Вращайте вазу мышью, пальцем или стрелками. Колесо меняет масштаб."></canvas>
+<header><small>LALIQUE &nbsp; / &nbsp; 10856600</small><h1>Alizé</h1><p>Хрусталь и розовое золото</p><p>Высота 33 см · Ø 26,4 см</p></header>
+<aside><button id="theme">Тёмный фон</button><button id="reset">Сбросить</button></aside>
+<nav><button id="turn" aria-pressed="false">Вращать</button><button id="topView">Сверху</button><button id="detail">Рельеф</button><button aria-label="Отдалить" id="minus">−</button><button aria-label="Приблизить" id="plus">+</button></nav>
+<div class="guide">Тяните, чтобы повернуть</div><footer>Независимый 3D-эскиз по фото. Рельеф и оттенок приблизительные.</footer>
+<div id="msg" hidden>Для просмотра нужен WebGL 2.<br>Откройте страницу в браузере с поддержкой аппаратной графики.</div></main>
+<script>
+// Alizé 10856600. Parametric study. Y up, metres. All hidden sections estimated.
+function alize(pleats=96, detail=12, steps=136, mantle=false) {
+ const {sin,cos,PI,pow,exp,sqrt}=Math, TAU=2*PI, n=pleats*detail;
+ const smooth=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+ const profile=[[0,.274],[.004,.296],[.012,.320],[.045,.39],[.11,.493],[.18,.557],[.28,.615],[.44,.678],[.60,.724],[.725,.762],[.80,.766],[.875,.743],[.948,.691],[.985,.672],[1,.67]];
+ function radius(t){
+   let j=0;while(j<profile.length-2&&t>profile[j+1][0])j++;
+   let [a,b]=profile[j], [c,d]=profile[j+1], [e,f]=profile[Math.max(0,j-1)], [g,h]=profile[Math.min(profile.length-1,j+2)];
+   let x=(t-a)/(c-a),m=(d-f)/(c-e),p=(h-b)/(g-a);
+   return b+(d-b)*x*x*(3-2*x)+(c-a)*x*(1-x)*(m*(1-x)-p*x)
+ }
+ const pts=[], attrs=[], idx=[], rows=[];
+ function ring(t,r,flute=0,zone=0){
+  let start=pts.length/3; rows.push(start)
+  for(let i=0;i<n;i++){
+   let u=i*TAU/n, wave=sin((t-.496)*TAU*1.03);
+   let swing=((.085*wave-.116*(1-smooth(.10,.31,t))+.071*smooth(.72,1,t)))*(1.+.26*cos(u-.25)+.09*sin(2*u));
+   let phi=4*u+1.37*wave+.24+.24*sin(5*t);
+   let fan=(.147*sin(phi)-.023*sin(2*phi))*(.70+.30*wave*wave);
+   let a=u+swing+fan+.014*cos(2*u-7*t);
+   let k=smooth(.008,.22,t)*(1-smooth(.86,1,t));
+   let lobe=k*(.035*cos(3*u-4.9*t+2.7)+.016*sin(2*u+4*t-.9)+.013*cos(4*u+2.9*t));
+   let phase=TAU*(i%detail)/detail, ridge=cos(phase);
+   let relief=(ridge-.155*cos(2*phase)+.03*cos(3*phase));
+   let reach=.90+.048*cos(4*u+1.52)+.012*sin(6*u);
+   let amp=flute*.0067*smooth(.003,.053,t)*(1-smooth(reach-.092,reach+.054,t))*(.78+.22*cos(phi))*(1.18-.25*sin(t*PI));
+   let w=r+lobe*(zone===1?.25:1)+amp*relief;
+   pts.push(w*sin(a)+k*.031*sin(5*t-1.6),t*2,w*cos(a));
+   attrs.push(amp*130,relief,zone);
+  }
+  if(start>0)for(let i=0;i<n;i++){let p=start+i,q=start+(i+1)%n;idx.push(p-n,q-n,p,p,q-n,q)}
+ }
+ ring(0,.23,0,2);ring(0,.266,0,2);ring(0,.274,0,2);
+ for(let j=1;j<=steps;j++){let t=.994*(.5-.5*cos(PI*j/steps));ring(t,radius(t),1)}
+ ring(.997,.6695);ring(.999,.668,0,2);ring(1,.665,0,2);
+ ring(1,.621,0,2);ring(.999,.619,0,2);ring(.997,.618,0,1);
+ for(let j=48;j>=0;j--){let t=.144+.848*j/48;ring(t,radius(t)-.052-.048*(1-t),0,1)}
+ ring(.118,.40,0,1);ring(.096,.353,0,1);ring(.082,.295,0,1);ring(.076,.235,0,1);ring(.074,.158,0,1);
+ let end=rows.at(-1),center=pts.length/3;
+ pts.push(0,0,0,0,.148,0);attrs.push(0,0,2,0,0,1)
+ for(let i=0;i<n;i++){let q=(i+1)%n;idx.push(center,q,i,center+1,i+end,q+end)}
+ let xmin=0,xmax=0,zmin=0,zmax=0;
+ for(let i=0;i<pts.length;i+=3){
+  xmin=Math.min(xmin,pts[i]);xmax=Math.max(xmax,pts[i]);zmin=Math.min(zmin,pts[i+2]);zmax=Math.max(zmax,pts[i+2]);
+ }
+ const max=.5*Math.max(xmax-xmin,zmax-zmin);
+ for(let i=0;i<pts.length;i++)pts[i]*=i%3===1?.165:.132/max;
+ let normals=new Float32Array(pts.length);
+ for(let j=0;j<rows.length;j++)for(let i=0;i<n;i++){
+  let id=(i+rows[j])*3, l=(rows[j]+(i+n-1)%n)*3,r=(rows[j]+(i+1)%n)*3,
+      b=(rows[Math.max(j-1,0)]+i)*3,f=(rows[Math.min(j+1,rows.length-1)]+i)*3;
+  let x=pts[r]-pts[l],y=pts[r+1]-pts[l+1],z=pts[r+2]-pts[l+2],X=pts[f]-pts[b],Y=pts[f+1]-pts[b+1],Z=pts[f+2]-pts[b+2];
+  let A=y*Z-z*Y,B=z*X-x*Z,C=x*Y-y*X,L=sqrt(A*A+B*B+C*C);
+  normals.set([A/L,B/L,C/L],id)
+ }
+ normals.set([0,-1,0,0,1,0],center*3)
+ const result=[new Float32Array(pts),normals,new Float32Array(attrs),new Uint32Array(idx)];
+ if(mantle){
+  const inner=new Float32Array(normals.length)
+  for(let base of rows)for(let i=0;i<n;i++)for(let d=0;d<3;d++){
+   let x=0
+   for(let j=-detail;j<detail;j++)x+=normals[3*(base+(i+j+n)%n)+d];
+   inner[3*(base+i)+d]=x/(2*detail)
+  }
+  inner.set([0,-1,0,0,1,0],center*3);result.push(inner)
+ }
+ return result
+}
+if(typeof module!='undefined')module.exports=alize;
+
+const canvas=document.querySelector('canvas'), gl=canvas.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:true});
+if(!gl){document.querySelector('#msg').hidden=false;throw Error('WebGL 2 required')}
+const vs=`#version 300 es
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec3 data;
+layout(location=3) in vec3 mantle;
+out vec3 P,N,B,T,loc;
+uniform float angle,pitch,aspect,scale,shift;
+vec3 rot(vec3 p){
+ float c=cos(angle),s=sin(angle),h=cos(pitch),k=sin(pitch);
+ vec2 d=mat2(c,-s,s,c)*p.xz;
+ return vec3(d.x,h*p.y-k*d.y,k*p.y+h*d.y);
+}
+void main(){
+ loc=position/.165;
+ P=rot(loc-vec3(0,1,0));N=rot(normal);T=data;
+ B=rot(mantle);
+ float w=1.-P.z/14.0;
+ gl_Position=vec4(P.x*scale/aspect,P.y*scale+shift*w,-P.z*.35,w);
+}`;
+const fs=`#version 300 es
+precision highp float;
+in vec3 P,N,B,T,loc;
+uniform float angle, pitch, mode;
+out vec4 outColor;
+float sat(float v){return clamp(v,0.,1.);}
+float bell(float x,float s){return exp(-x*x/(s*s));}
+float area(vec3 d,vec3 u,float w,float h,float blur){
+ vec3 v=normalize(u),x=normalize(cross(v,vec3(0,1,0))),y=cross(x,v);
+ vec2 p=abs(vec2(dot(x,d),dot(y,d)))/max(.001,dot(v,d));
+ vec2 edge=vec2(blur)+min(vec2(.38),fwidth(p)*.52);
+ return smoothstep(-edge.x,edge.x,w-p.x)*smoothstep(-edge.y,edge.y,h-p.y);
+}
+float noise(vec3 p){
+ vec3 q=fract(p*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);
+}
+vec3 studio(vec3 d,float r){
+ vec3 warm=vec3(1.,.79,.58),ice=vec3(.87,.94,1.);
+ vec3 col=vec3(.029,.021,.022)+warm*.11*pow(1.-abs(d.y),4.);
+ col+=ice*area(d,vec3(-.96,.21,.56),.27,1.4,.15+r)*1.6;
+ col+=ice*area(d,vec3(-.90,.21,.63),.038,1.28,.032+r)*3.2;
+ col+=warm*area(d,vec3(.85,.38,-.72),.52,1.42,.25+r)*2.1;
+ col+=warm*area(d,vec3(.78,.32,-.46),.08,1.2,.04+r)*4.6;
+ col+=ice*area(d,vec3(.65,.10,.95),.11,.75,.10+r)*.67;
+ col+=warm*area(d,vec3(-.44,.95,-.31),1.,.31,.1+r)*2.95;
+ col+=ice*area(d,vec3(-.39,.1,-.95),.16,1.7,.1+r)*1.3;
+ col+=warm*(1.-mode*.8)*smoothstep(.15,.83,-d.y)*.71;
+ return col;
+}
+void main(){
+ float t=loc.y*.5;
+ vec3 n=normalize(N),b=normalize(B),v=normalize(vec3(0,0,14.0)-P);
+ float nz=sat(dot(n,v)),f=pow(1.-nz,3.);
+ vec3 refl=reflect(-v,n),wide=reflect(-v,b);
+ float j=noise(floor(loc*480.))-.5;
+ float fold=T.x;
+ vec3 through=refract(-v,n,1./1.56);
+ vec3 leafRay=reflect(through,b);
+ vec3 returned=refract(leafRay,-n,1.56);
+ float tir=1.-step(.25,dot(returned,returned));
+ vec3 env=studio(normalize(mix(returned,wide,tir)),.176);
+ float face=sat(dot(v,b));
+ vec3 gilding=vec3(.99,.404,.139)*(env*.59+vec3(.095,.056,.031))*mix(1.,.51,tir);
+ float fglass=.048+.952*pow(1.-nz,5.);
+ vec3 gold=vec3(1.,.357,.106),bronze=vec3(.41,.087,.014);
+ vec3 g=studio(wide,.44),l=studio(refl,.023);
+ float flank=1.-sat(dot(v,b)),a=dot(b,normalize(vec3(.84,.24,.45)));
+ float radiance=.085+.83*sat(a)+.085*sat(-a)+.55*flank+.135*g.r;
+ radiance*=1.+.27*cos(9.*t+2.*b.x)+.4*sin(5.*b.x-4.*t);
+ float amber=.25+.75*smoothstep(.02,.26,t);
+ vec3 base=mix(bronze,gold,sat(.34+radiance*.67+fold*.21));
+ vec3 c=base*radiance*(.72+.28*amber);
+ c*=1.+fold*(.36*T.y-.14);
+ c*=1.-.77*bell(b.x+.26-.27*cos(t*7.),.43)*bell(t-.683,.35);
+ c+=vec3(1.,.52,.23)*(.25+.75*fold)*(.3+flank*.6)*bell(t-.25,.25);
+ c+=gold*g*.037;
+ c+=l*mix(vec3(.84,.46,.24),vec3(.97,.89,.76),f)*(.14+.14*fold+.39*f);
+ c+=l*l*.046;
+ float line=bell(T.y-.47,.29)*fold;
+ float sun=bell(b.x-.16,.24)*bell(t-.60,.33)+.88*bell(b.x+.72,.24)*bell(t-.65,.25);
+ c+=vec3(1.,.51,.19)*(.10+1.2*sun)*fold*(.5+.5*sat(T.y+.34));
+ c+=vec3(1.,.79,.65)*line*(.23+1.1*sun);
+ c*=1.-.62*bell(b.x+.34-.08*cos(t*7.),.35)*bell(t-.49,.14);
+ c+=vec3(1.,.48,.14)*bell(t-.15,.095)*(.71+.53*T.y)*(.24+.87*sat(b.x+.2));
+ c+=vec3(1.,.77,.58)*bell(t-.046,.024)*(.5+.41*T.y)*(.34+1.12*abs(b.x));
+ c*=1.-.62*bell(t-.084,.042)*(.7+.24*cos(b.x*5.));
+ c+=vec3(.75,.35,.16)*bell(t-.02,.012)*(.72+.68*T.y);
+ c*=1.-.78*bell(b.x-.17,.29)*bell(t-.946,.088);
+ c*=1.-.37*bell(b.x+.53,.14)*bell(t-.84,.18);
+ c+=vec3(.55,.20,.045)*bell(b.x-.04,.24)*bell(t-.32,.18)*(.72+.42*T.y);
+ c*=1.-.41*bell(b.x+.16,.5)*bell(t-.09,.05);
+ c+=vec3(1.,.51,.19)*bell(t-.04,.02)*pow(sat(T.y+.41),6.);
+ c+=vec3(.085,.044,.02)*f;
+ if(T.z>.5 && T.z<1.5){
+  float occl=smoothstep(.14,1.02,t);
+  c=(vec3(.43,.061,.003)+vec3(.87,.215,.012)*pow(sat(.48-.53*n.x),2.))*occl*occl;
+  c+=vec3(1.,.43,.17)*studio(refl,.48)*.24*occl;
+  c+=.052*gold*pow(sat(n.y),3.);
+ }
+ if(T.z>1.5) c=vec3(.52,.23,.09)+vec3(.93,.88,.84)*(.06+l*.54+.74*f);
+ if(T.z<.5) {
+    vec3 glass=gilding*(1.-fglass)+l*fglass;
+    glass+=vec3(.72,.305,.114)*(.09+flank*.37+.24*bell(t-.145,.095));
+    c=mix(c,glass,.49);
+    c*=1.-.33*bell(t-.87,.16)*bell(b.x-.12,.38);
+    c+=vec3(.39,.141,.02)*bell(t-.04,.019)*sat(T.y+.34);
+ }
+ c*=1.+j*(.135-.1*fold);
+ c=mix(c,c*vec3(.82,.72,.68),mode);
+ c=1.-exp(-c*1.25);
+ outColor=vec4(pow(c,vec3(.48)),1.);
+}
+`;
+const plane=`#version 300 es
+out vec2 uv;
+void main(){
+ uv=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(uv,.99,1.);
+}`;
+const room=`#version 300 es
+precision highp float;
+uniform float aspect,scale,shift,mode,pitch;
+in vec2 uv;
+out vec4 color;
+float blur(vec2 p,vec2 s){vec2 q=p/s;return exp(-dot(q,q));}
+void main(){
+ vec2 v=(uv-vec2(0.,shift))*vec2(aspect,1.)/scale;
+ float f=blur(v-vec2(.55,.21),vec2(1.46,1.9));
+ vec3 c=mix(mix(vec3(.86,.826,.784),vec3(1.,.992,.965),f),mix(vec3(.057,.056,.064),vec3(.236,.215,.201),f),mode);
+ vec2 p=v+vec2(0.,cos(pitch)/(1.+sin(pitch)/14.0));
+ float h=max(.04,sin(pitch));p.x+=4.*smoothstep(.0,.3,-pitch);
+ c*=1.-.25*blur(p,vec2(.35,.34*h+.012))-.13*blur(p+vec2(.24,0.),vec2(.71,.48*h+.032))-.12*blur(p,vec2(.22,.19*h+.006));
+ c+=vec3(.085,.04,.007)*blur(p-vec2(.25,.02),vec2(.34,.26*h+.028));
+ color=vec4(c,1.);
+}`;
+function program(a,b){
+ let p=gl.createProgram();
+ for(let [src,type] of [[a,gl.VERTEX_SHADER],[b,gl.FRAGMENT_SHADER]]){
+ let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+ gl.attachShader(p,s)}
+ gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p
+}
+const bg=program(plane,room),vase=program(vs,fs),model=alize(96,12,136,true),vao=gl.createVertexArray();
+gl.bindVertexArray(vao);
+model.forEach((v,i)=>{let b=i===3?gl.ELEMENT_ARRAY_BUFFER:gl.ARRAY_BUFFER;gl.bindBuffer(b,gl.createBuffer());gl.bufferData(b,v,gl.STATIC_DRAW);if(i!==3){let slot=i===4?3:i;gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,3,gl.FLOAT,false,0,0)}})
+let angle=0,pitch=.264,zoom=1,mode=0,spin=false,studio=false,shiftY=0;
+function draw(){
+ let a=canvas.width/canvas.height,small=!studio&&(innerWidth<=980||a<=1.2),land=innerHeight<=520;
+ let scale=(studio?.751:land?.75:small?Math.min(.61,a*1.04,Math.max(.43,.88-228/innerHeight)):Math.min(.718,a*.52))*zoom;
+ let vals={angle,pitch,mode,aspect:a,scale,shift:shiftY+(studio?-.022:land?.09:small?-.016:.014)};
+ function use(p){gl.useProgram(p);for(let k in vals)gl.uniform1f(gl.getUniformLocation(p,k),vals[k])}
+ gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);use(bg);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.enable(gl.DEPTH_TEST);gl.bindVertexArray(vao);use(vase);gl.drawElements(gl.TRIANGLES,model[3].length,gl.UNSIGNED_INT,0)
+}
+function resize(){let d=Math.min(2,devicePixelRatio);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d);draw()}
+addEventListener('resize',resize);resize();
+function action(id,fn){document.getElementById(id).onclick=e=>{fn(e.currentTarget);draw()}}
+function play(on){spin=on;let b=document.querySelector('#turn');b.textContent=on?'Пауза':'Вращать';b.setAttribute('aria-pressed',String(on))}
+function home(){play(false);pitch=.264;angle=0;zoom=1;shiftY=0}
+function change(z){zoom=Math.min(3,Math.max(.7,zoom*z));draw()}
+action('theme',b=>{mode=1-mode;document.body.classList.toggle('dark',!!mode);b.textContent=mode?'Светлый фон':'Тёмный фон'});
+action('reset',home);action('turn',()=>play(!spin));action('topView',()=>{home();pitch=1.38});action('detail',()=>{home();zoom=1.98;pitch=.03;angle=-.12;shiftY=-.24});
+action('plus',()=>change(1.17));action('minus',()=>change(1/1.17));
+const points=new Map(),length2=()=>{let [a,b]=points.values();return Math.max(2,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+canvas.onpointerdown=e=>{play(false);canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,e)};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>points.delete(e.pointerId);
+canvas.ondblclick=()=>{home();draw()};
+canvas.onpointermove=e=>{let drag=points.get(e.pointerId);if(!drag)return;if(points.size===2){let old=length2();points.set(e.pointerId,e);change(length2()/old);return}if(points.size===1){angle+=(e.clientX-drag.clientX)*.009;pitch=Math.max(-1.5,Math.min(1.56,pitch+(e.clientY-drag.clientY)*.007));points.set(e.pointerId,e);draw()}};
+canvas.onwheel=e=>{e.preventDefault();change(Math.exp(-e.deltaY*.001))};
+canvas.onkeydown=e=>{if(!e.key.startsWith('Arrow'))return;e.preventDefault();play(false);angle+=(e.key=='ArrowLeft'?-.13:e.key=='ArrowRight'?.13:0);pitch=Math.max(-1.5,Math.min(1.56,pitch+(e.key=='ArrowUp'?.09:e.key=='ArrowDown'?-.09:0)));draw()};
+let last=0;function frame(ms){if(spin){angle+=Math.min(.05,(ms-last)/1000)*.46;draw()}last=ms;requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></html>
